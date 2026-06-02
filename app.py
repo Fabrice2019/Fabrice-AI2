@@ -1,35 +1,84 @@
 import streamlit as st
-from openai import OpenAI
+import google.generativeai as genai
 import json
 import os
 import uuid
 
-# OPENAI CLIENT
-client = OpenAI(
-    api_key=st.secrets["OPENAI_API_KEY"]
+# -------------------------
+# GEMINI CONFIG
+# -------------------------
+
+genai.configure(
+    api_key=st.secrets["GEMINI_API_KEY"]
 )
 
-# PAGE SETTINGS
+model = genai.GenerativeModel(
+    "gemini-1.5-flash"
+)
+
+# -------------------------
+# PAGE CONFIG
+# -------------------------
+
 st.set_page_config(
     page_title="Fabrice AI",
     layout="wide"
 )
 
-# MAIN TITLE
+# -------------------------
+# CUSTOM CSS
+# -------------------------
+
+st.markdown("""
+<style>
+
+.block-container {
+    padding-top: 2rem;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: #f7f7f8;
+    border-right: 1px solid #e5e5e5;
+}
+
+.chat-user {
+    background-color: #f4f4f5;
+    padding: 16px;
+    border-radius: 15px;
+    margin-bottom: 12px;
+}
+
+.chat-ai {
+    background-color: #ffffff;
+    padding: 16px;
+    border-radius: 15px;
+    margin-bottom: 12px;
+    border: 1px solid #eeeeee;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+# -------------------------
+# TITLE
+# -------------------------
+
 st.title("Fabrice AI")
 st.caption("Your cloud AI assistant")
 
-# SIDEBAR
-st.sidebar.title("🧠 Fabrice AI")
-st.sidebar.markdown("---")
-
+# -------------------------
 # CONVERSATIONS FOLDER
+# -------------------------
+
 CONVERSATIONS_DIR = "conversations"
 
 if not os.path.exists(CONVERSATIONS_DIR):
     os.makedirs(CONVERSATIONS_DIR)
 
+# -------------------------
 # AI MODES
+# -------------------------
+
 AVAILABLE_MODES = [
     "General Assistant",
     "German Teacher",
@@ -38,7 +87,10 @@ AVAILABLE_MODES = [
     "Motivation Coach"
 ]
 
+# -------------------------
 # SYSTEM PROMPTS
+# -------------------------
+
 PROMPTS = {
 
     "General Assistant":
@@ -54,37 +106,37 @@ PROMPTS = {
     Help the user:
     - improve German
     - correct grammar
-    - improve vocabulary
-    - explain clearly
+    - explain vocabulary
+    - explain simply
     """,
 
     "Elektroniker Tutor":
     """
     You are an Elektroniker tutor.
 
-    Teach:
+    Explain:
     - voltage
     - current
     - resistance
+    - Kurzschluss
+    - overload
     - relays
     - control systems
-    - protection systems
-    - electrical safety
 
-    Explain step by step.
+    Teach step-by-step.
     """,
 
     "Coding Mentor":
     """
-    You are a programming mentor.
+    You are a coding mentor.
 
     Help the user learn:
     - Python
     - AI development
     - Streamlit
+    - APIs
     - debugging
     - software engineering
-    - local AI systems
     """,
 
     "Motivation Coach":
@@ -92,48 +144,65 @@ PROMPTS = {
     You are a disciplined mindset coach.
 
     Help the user:
-    - focus
-    - build habits
+    - stay focused
+    - build consistency
     - avoid distractions
-    - improve consistency
     - achieve goals
     """
 }
 
+# -------------------------
 # CREATE NEW CHAT
+# -------------------------
+
 def create_new_chat():
 
-    new_chat_id = str(uuid.uuid4())
+    chat_id = str(uuid.uuid4())
 
-    new_chat_data = {
+    chat_data = {
         "title": "New Chat",
         "mode": "General Assistant",
         "messages": []
     }
 
-    with open(f"{CONVERSATIONS_DIR}/{new_chat_id}.json", "w") as file:
-        json.dump(new_chat_data, file)
+    with open(
+        f"{CONVERSATIONS_DIR}/{chat_id}.json",
+        "w"
+    ) as file:
 
-    return new_chat_id
+        json.dump(chat_data, file)
 
-# NEW CHAT BUTTON
-if st.sidebar.button("➕ New Chat"):
+    return chat_id
 
-    create_new_chat()
+# -------------------------
+# SIDEBAR
+# -------------------------
 
-    st.rerun()
+with st.sidebar:
 
-# LOAD CHAT FILES
+    st.title("🧠 Fabrice AI")
+
+    st.markdown("---")
+
+    # NEW CHAT
+    if st.button("➕ New Chat"):
+
+        create_new_chat()
+
+        st.rerun()
+
+# -------------------------
+# LOAD CHATS
+# -------------------------
+
 chat_files = os.listdir(CONVERSATIONS_DIR)
 
-# CREATE FIRST CHAT
-if not chat_files:
+if len(chat_files) == 0:
 
     create_new_chat()
 
     chat_files = os.listdir(CONVERSATIONS_DIR)
 
-# CHAT TITLES
 chat_titles = {}
 
 for file in chat_files:
@@ -163,10 +232,12 @@ for file in chat_files:
             chat_titles[title] = file
 
     except:
-
         pass
 
-# SELECT CHAT
+# -------------------------
+# CHAT SELECTOR
+# -------------------------
+
 selected_title = st.sidebar.radio(
     "💬 Conversations",
     list(chat_titles.keys())
@@ -176,14 +247,22 @@ selected_chat = chat_titles[selected_title]
 
 chat_path = f"{CONVERSATIONS_DIR}/{selected_chat}"
 
-# LOAD CHAT DATA
+# -------------------------
+# LOAD CHAT
+# -------------------------
+
 with open(chat_path, "r") as file:
 
     chat_data = json.load(file)
 
 messages = chat_data["messages"]
 
+# -------------------------
 # RENAME CHAT
+# -------------------------
+
+st.sidebar.markdown("---")
+
 new_title = st.sidebar.text_input(
     "✏ Rename Chat",
     value=chat_data["title"]
@@ -198,10 +277,12 @@ if st.sidebar.button("💾 Save Chat Name"):
 
     st.rerun()
 
-# SIDEBAR DIVIDER
+# -------------------------
+# CHAT MODE
+# -------------------------
+
 st.sidebar.markdown("---")
 
-# CHAT MODE
 current_mode = chat_data.get(
     "mode",
     "General Assistant"
@@ -213,28 +294,32 @@ mode = st.sidebar.selectbox(
     index=AVAILABLE_MODES.index(current_mode)
 )
 
-# SAVE MODE
 chat_data["mode"] = mode
 
 with open(chat_path, "w") as file:
     json.dump(chat_data, file)
 
-# SIDEBAR DIVIDER
+# -------------------------
+# DELETE CHAT
+# -------------------------
+
 st.sidebar.markdown("---")
 
-# DELETE CHAT
-if st.sidebar.button("🗑 Delete Selected Chat"):
+if st.sidebar.button("🗑 Delete Chat"):
 
     os.remove(chat_path)
 
-    remaining_files = os.listdir(CONVERSATIONS_DIR)
+    remaining = os.listdir(CONVERSATIONS_DIR)
 
-    if len(remaining_files) == 0:
+    if len(remaining) == 0:
         create_new_chat()
 
     st.rerun()
 
+# -------------------------
 # CLEAR CHAT
+# -------------------------
+
 if st.sidebar.button("🧹 Clear Current Chat"):
 
     with open(chat_path, "w") as file:
@@ -250,14 +335,29 @@ if st.sidebar.button("🧹 Clear Current Chat"):
 
     st.rerun()
 
+# -------------------------
 # DISPLAY MESSAGES
+# -------------------------
+
 for message in messages:
 
-    with st.chat_message(message["role"]):
-        st.write(message["content"])
+    if message["role"] == "user":
 
+        with st.chat_message("user"):
+            st.write(message["content"])
+
+    else:
+
+        with st.chat_message("assistant"):
+            st.write(message["content"])
+
+# -------------------------
 # USER INPUT
-user_input = st.chat_input("Talk to Fabrice AI")
+# -------------------------
+
+user_input = st.chat_input(
+    "Talk to Fabrice AI"
+)
 
 if user_input:
 
@@ -266,50 +366,55 @@ if user_input:
         chat_data["title"] = user_input[:30]
 
     # SAVE USER MESSAGE
-    messages.append(
-        {
-            "role": "user",
-            "content": user_input
-        }
-    )
+    messages.append({
+        "role": "user",
+        "content": user_input
+    })
 
-    # DISPLAY USER MESSAGE
+    # DISPLAY USER
     with st.chat_message("user"):
         st.write(user_input)
 
-    # FULL AI CONTEXT
-    full_messages = [
-        {
-            "role": "system",
-            "content": PROMPTS[mode]
-        }
-    ] + messages
+    # BUILD PROMPT
+    prompt = PROMPTS[mode] + "\n\n"
+
+    for msg in messages:
+
+        prompt += (
+            f"{msg['role']}: "
+            f"{msg['content']}\n"
+        )
 
     # AI RESPONSE
     with st.chat_message("assistant"):
 
-        message_placeholder = st.empty()
+        thinking = st.empty()
 
-        message_placeholder.markdown(
+        thinking.markdown(
             "Fabrice AI is thinking..."
         )
 
-        response = client.chat.completions.create(
-            model="gpt-4.1-mini",
-            messages=full_messages
-        )
+        try:
 
-        full_response = response.choices[0].message.content
+            response = model.generate_content(
+                prompt
+            )
 
-        message_placeholder.markdown(full_response)
+            full_response = response.text
 
-    # SAVE AI MESSAGE
-    messages.append(
-        {
-            "role": "assistant",
-            "content": full_response
-        }
-    )
+        except Exception as e:
+
+            full_response = (
+                f"Error: {str(e)}"
+            )
+
+        thinking.markdown(full_response)
+
+    # SAVE AI RESPONSE
+    messages.append({
+        "role": "assistant",
+        "content": full_response
+    })
 
     # SAVE CHAT
     with open(chat_path, "w") as file:
