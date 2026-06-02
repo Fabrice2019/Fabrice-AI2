@@ -13,7 +13,7 @@ genai.configure(
 )
 
 model = genai.GenerativeModel(
-    "gemini-pro"
+    model_name="models/gemini-1.5-flash"
 )
 
 # -------------------------
